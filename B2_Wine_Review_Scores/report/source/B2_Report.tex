@@ -1,0 +1,135 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,margin=13mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{titlesec}
+\setlength{\columnsep}{5.5mm}
+\setlength{\parskip}{1.5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\par\vspace{2pt}
+{\large\bfseries Task B2: Predicting Wine Critic Scores from Tasting Notes and Metadata}\par\vspace{3pt}
+{\small Shahid Rasool \quad|\quad Roll No.\ 70177749 \quad|\quad Section [Section]}\par\vspace{1.5pt}
+{\small Repository: \texttt{https://github.com/[username]/AI101-ML-Assignment-70177749} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{3pt}
+}]
+
+\section{Introduction}
+Wine critic point ratings strongly influence retail pricing and consumer demand, yet depend on nuanced sensory language alongside bottle price, appellation, and reviewer calibration. Evaluating how much free-text tasting notes add beyond structured bottle metadata requires strict de-duplication prior to splitting so repeated reviews cannot leak across train and test sets. After removing 10,016 duplicate reviews from the WineEnthusiast dataset, a combined Ridge regression model ($\alpha=1.0$) reached a test RMSE of 1.5007 points (MAE 1.1743, $R^2=0.7650$), cutting RMSE by 33.1\% versus metadata-only LightGBM (2.2421) and by 51.5\% versus the mean baseline (3.0959).
+
+\section{Problem Statement}
+Given $\mathbf{x}$ pairing structured bottle metadata (\texttt{price}, \texttt{country}, \texttt{province}, \texttt{variety}, \texttt{winery}, \texttt{taster\_name}) with a textual tasting note (\texttt{description}), learn $f: \mathbf{x} \mapsto y \in [80, 100]$, where $y$ is the critic score (\texttt{points}). This is supervised regression evaluated using \textbf{MAE}, \textbf{RMSE}, and \textbf{$R^2$}. Key constraints include thousands of duplicate reviews causing data leakage if uncleaned, skewed/missing prices (6.99\% missing), and regression-to-the-mean shrinkage at score extremes.
+
+\section{Dataset Used}
+We used the \textbf{Wine Reviews (WineEnthusiast)} dataset (\texttt{winemag-data-130k-v2.csv}, Kaggle: \texttt{zynicide/wine-reviews})~\cite{thoutt2017}, comprising 129,971 raw records and 13 inputs after dropping the index column \texttt{Unnamed: 0}. Inspection revealed 9,983 exact full-row duplicates and 10,016 duplicate \texttt{description} texts. Dropping duplicate descriptions before any split yielded 119,955 unique reviews. Missing prices were handled via $\ln(\text{price})$ with training-median imputation plus a missingness indicator.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b2_stats} summarises the cleaned dataset (mean $88.442 \pm 3.093$ points; mean tasting note $40.419 \pm 11.204$ words; top countries US 50,448, France 20,351, Italy 17,921; top varieties Pinot Noir 12,277, Chardonnay 10,867). Fig.~\ref{fig:b2_eda} shows score distribution, strong correlation between $\ln(\text{price})$ and points ($r=0.6177$), and description length vs.\ points ($r=0.5218$).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task B2 (de-duplicated).}
+\label{tab:b2_stats}
+\scriptsize
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (after cleaning) & 119,955 (10,016 duplicates removed) \\
+Features (num / cat / text) & 1 ($\ln(\text{price})$+ind) / 5 (top-35 OHE) / 1 \\
+Target range / mean $\pm$ sd & 80 -- 100 / $88.442 \pm 3.093$ \\
+Missing \texttt{price} (\%) & 6.99\% (8,388 rows) \\
+Text length / TF-IDF vocab & $40.42 \pm 11.20$ words / 12,000 n-grams \\
+Train / val / test (80/10/10) & 95,964 / 11,995 / 11,996 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b2_eda.png}
+\caption{Points histogram, $\ln(\text{price})$ correlation ($r=0.618$), and mean description length by score.}
+\label{fig:b2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We compared a \textbf{Mean Baseline} (\texttt{DummyRegressor}) against three supervised regressors inside \texttt{ColumnTransformer} pipelines~\cite{pedregosa2011}: \textbf{Ridge Regression} (L2 linear model over sparse TF-IDF + OHE features), \textbf{SGDRegressor} (stochastic linear solver), and \textbf{LightGBM} (tree ensemble capturing non-linear metadata interactions).
+
+\subsection{Data Split Approach}
+Post de-duplication, we used an 80/10/10 split (\texttt{SEED=42}): 95,964 train, 11,995 validation, and 11,996 test reviews. Median price imputation with missingness indicator, standard scaling, top-35 \texttt{OneHotEncoder}, and 12k uni-/bi-gram \texttt{TfidfVectorizer} (\texttt{min\_df=5}) were fitted strictly on the training split. Every model was tuned on validation RMSE across three modalities: \emph{Metadata-only}, \emph{Text-only}, and \emph{Combined}.
+
+\subsection{Parameter Settings}
+Hyperparameters searched on validation RMSE were: Ridge $\alpha \in \{0.5,1,2,5,10\}$ (selected $\alpha=1.0$ combined/text, $0.5$ metadata); SGDRegressor $\alpha \in \{10^{-5},10^{-4},10^{-3}\}$ (selected $10^{-5}$ combined/metadata, $10^{-4}$ text); LightGBM $(\eta, n) \in \{(0.1,150),(0.12,250)\}$ with 47 leaves (selected $(0.12,250)$ across all modes).
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b2_results} reports test MAE, RMSE, and $R^2$ across all models and ablations. Fig.~\ref{fig:b2_res} displays the residual plot and MAE by points band for the winning Combined Ridge model.
+
+\begin{table}[h!]
+\centering
+\caption{Test-set results ($n=11,996$) across models and ablations. Best in bold.}
+\label{tab:b2_results}
+\scriptsize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Ablation} & \textbf{Model} & \textbf{MAE} & \textbf{RMSE} & \textbf{$R^2$} \\
+\midrule
+Combined & Mean Baseline & 2.5378 & 3.0959 & 0.0000 \\
+\midrule
+Metadata & Ridge ($\alpha=0.5$) & 1.8484 & 2.3300 & 0.4336 \\
+Metadata & SGDRegressor ($\alpha=10^{-5}$) & 1.8830 & 2.3851 & 0.4065 \\
+Metadata & LightGBM ($\eta=.12, n=250$) & 1.7649 & 2.2421 & 0.4755 \\
+\midrule
+Text & Ridge ($\alpha=1.0$) & 1.3278 & 1.6889 & 0.7024 \\
+Text & SGDRegressor ($\alpha=10^{-4}$) & 1.6844 & 2.1353 & 0.5243 \\
+Text & LightGBM ($\eta=.12, n=250$) & 1.3534 & 1.7311 & 0.6873 \\
+\midrule
+Combined & Ridge ($\alpha=1.0$) & 1.1743 & \textbf{1.5007} & \textbf{0.7650} \\
+Combined & SGDRegressor ($\alpha=10^{-5}$) & 1.2658 & 1.6216 & 0.7256 \\
+Combined & LightGBM ($\eta=.12, n=250$) & \textbf{1.1709} & 1.5056 & 0.7635 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b2_results.png}
+\caption{Combined Ridge residual scatter and MAE across score bands (80--84, 85--89, 90--94, 95--100).}
+\label{fig:b2_res}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Value of tasting notes:} Metadata alone (including $\ln(\text{price})$ and origin) explains at most $R^2=0.4755$ (LightGBM, RMSE 2.2421). Text-only Ridge jumps to $R^2=0.7024$ (RMSE 1.6889), and combining tasting notes with metadata achieves $R^2=0.7650$ (RMSE 1.5007)---an improvement of $+0.2895$ $R^2$ over the best metadata-only model and $+0.0626$ $R^2$ over text-only.
+
+\textbf{Ridge word coefficients:} Positive tokens driving scores upward include \texttt{superb} ($+8.32$), \texttt{gorgeous} ($+7.99$), \texttt{94} ($+7.56$), \texttt{beautiful} ($+7.34$), \texttt{delicious} ($+7.08$), \texttt{complex} ($+6.67$), and \texttt{stunning} ($+6.38$), whereas defect and thinness descriptors push scores down: \texttt{lacks} ($-5.72$), \texttt{odd} ($-5.56$), \texttt{volatile} ($-4.86$), \texttt{strange} ($-4.61$), \texttt{thin} ($-4.32$), \texttt{weak} ($-4.28$), \texttt{sour} ($-4.19$), and \texttt{watery} ($-3.87$).
+
+\textbf{Extremes \& regression to the mean:} Error by band is lowest in the central 85--89 band (MAE 1.0393, $n=6,242$) and 90--94 band (MAE 1.2436, $n=4,325$), but rises sharply at the tails: 1.4735 MAE in 80--84 ($n=1,193$) and \textbf{1.9619 MAE in 95--100} ($n=236$). Comparing mean actual vs.\ mean predicted scores confirms \emph{regression to the mean}: squared-error minimisation pulls extreme predictions inward toward the 88.44 global mean (80--84 actual mean 83.14 is over-predicted at 84.27; 95--100 actual mean 95.66 is under-predicted at 94.03) because extreme ratings are rarer and noisier.
+
+\textbf{Impact of skipping de-duplication:} On the raw file without de-duplication, \textbf{13.91\%} of test descriptions appear verbatim in the training split, which would artificially inflate $R^2$ and deflate MAE via memorisation rather than generalisation. Limitations include static n-grams and omission of vintage year extraction from wine titles.
+
+\section{Conclusion}
+De-duplicated Ridge regression ($\alpha=1.0$) combining TF-IDF tasting notes with $\ln(\text{price})$ and origin metadata predicts critic scores with 1.5007 RMSE ($R^2=0.7650$), confirming that sensory prose adds substantial information beyond price and region. Tail bands suffer regression-to-the-mean shrinkage. Future work could fine-tune compact domain language encoders with Huber or quantile loss.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI Assistant (Google DeepMind) for structuring the \texttt{ColumnTransformer} ablation loop, score-band error analysis, and plotting boilerplate. All de-duplication, model training, coefficient inspection, and leakage checks were executed locally in Python and verified from notebook outputs. I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{thoutt2017} Z.~Thoutt, ``Wine Reviews (WineEnthusiast),'' Kaggle, 2017. \url{https://www.kaggle.com/datasets/zynicide/wine-reviews}
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
