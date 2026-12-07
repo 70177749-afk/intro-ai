@@ -1,0 +1,145 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,margin=13mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{titlesec}
+\setlength{\columnsep}{5.5mm}
+\setlength{\parskip}{1.5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\par\vspace{2pt}
+{\large\bfseries Task A3: Dry Bean Variety Recognition from Shape Features}\par\vspace{3pt}
+{\small Shahid Rasool \quad|\quad Roll No.\ 70177749 \quad|\quad Section [Section]}\par\vspace{1.5pt}
+{\small Repository: \texttt{https://github.com/[username]/AI101-ML-Assignment-70177749} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{3pt}
+}]
+
+\section{Introduction}
+Automated optical seed sorting requires classifying individual dry bean grains accurately across seven registered varieties without destructive testing. Because grain classes exhibit nearly 7:1 imbalance and strong morphological overlap between closely sized cultivars such as \emph{SIRA} and \emph{DERMASON}, overall accuracy can obscure minority-class errors. Using a stratified 70/15/15 split after removing 68 exact duplicates, we compared Multinomial Logistic Regression, RBF-SVM, Random Forest, and an MLP across unweighted and balanced class weights; the tuned MLP reached 0.9372 macro-F1 (92.47\% accuracy) on the test set, while 8 PCA components retained 100.04\% of full-feature macro-F1.
+
+\section{Problem Statement}
+Given $\mathbf{x} \in \mathbb{R}^{16}$ representing 12 dimensional measurements and 4 derived shape factors from segmented bean images, learn $f: \mathbf{x} \mapsto y \in \{1,\dots,7\}$ identifying the variety (\emph{BARBUNYA, BOMBAY, CALI, DERMASON, HOROZ, SEKER, SIRA}). This is supervised 7-class classification evaluated primarily by \textbf{macro-F1}, alongside \textbf{Accuracy}, \textbf{weighted-F1}, and per-class precision/recall. Key constraints include 6.8:1 class imbalance (\emph{DERMASON} 3,546 vs.\ \emph{BOMBAY} 522) and heavy geometric collinearity.
+
+\section{Dataset Used}
+We used the \textbf{Dry Bean Dataset} (UCI Machine Learning Repository ID~602, CC BY 4.0) by Koklu and Ozkan~\cite{koklu2020}, comprising 13,611 grains with 16 numeric shape descriptors (\emph{Area, Perimeter, MajorAxisLength, MinorAxisLength, AspectRation, Eccentricity, ConvexArea, EquivDiameter, Extent, Solidity, roundness, Compactness, ShapeFactor1--4}). Inspection found zero missing values and 68 exact duplicate rows; removing those 68 duplicates prior to splitting yielded 13,543 unique samples.
+
+\section{Dataset Statistics}
+Table~\ref{tab:a3_stats} summarises dataset counts, and Fig.~\ref{fig:a3_eda} shows the imbalanced class distribution and a 2-D PCA projection fitted on the training split (explaining 81.91\% variance: PC1 55.5\%, PC2 26.4\%). Training ANOVA F-scores ranked \emph{Area} (20,325.1), \emph{ConvexArea} (20,324.4), \emph{EquivDiameter} (17,790.3), \emph{Perimeter} (17,174.9), and \emph{MinorAxisLength} (15,681.8) as the five most discriminative descriptors.
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task A3 (de-duplicated).}
+\label{tab:a3_stats}
+\scriptsize
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (after cleaning) & 13,543 (68 duplicates removed) \\
+Features (numeric / cat / text) & 16 / 0 / 0 \\
+Target classes (7) & DERMASON 3,546 \dots\ BOMBAY 522 \\
+Missing values (\%) & 0.0\% \\
+Train / val / test (70/15/15) & 9,480 / 2,031 / 2,032 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/a3_eda.png}
+\caption{Cleaned class distribution ($n=13,543$) and training-fit 2-D PCA scatter coloured by variety.}
+\label{fig:a3_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We compared four supervised classifiers: \textbf{Multinomial Logistic Regression} (linear baseline), \textbf{SVM (RBF)} (curved margin boundaries), \textbf{Random Forest} (scale-invariant tree ensemble), and \textbf{MLP} (two-layer neural network with early stopping). Feature standardisation (\texttt{StandardScaler}) was fitted inside training pipelines~\cite{pedregosa2011}.
+
+\subsection{Data Split Approach}
+We applied a stratified 70/15/15 split (\texttt{SEED=42}), giving 9,480 train, 2,031 validation, and 2,032 test samples. Hyperparameters were tuned strictly on the validation set maximising macro-F1, and we compared \texttt{class\_weight=None} vs.\ \texttt{class\_weight='balanced'} across Logistic Regression, SVM-RBF, and Random Forest.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:a3_params} reports validation tuning grids and selected configurations.
+
+\begin{table}[h!]
+\centering
+\caption{Validation-tuned hyperparameters for Task A3.}
+\label{tab:a3_params}
+\scriptsize
+\begin{tabular}{@{}p{2.2cm}p{2.9cm}p{2.3cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected} \\
+\midrule
+LogReg (None/bal) & $C \in \{0.1,1,10,50\}$ & $C=50$ / $C=1$ \\
+SVM-RBF (None/bal) & $C \in \{1,10,50\}$, $\gamma \in \{\text{scale},0.05,0.01\}$ & $(1,\text{scale})$ / $(50,\text{scale})$ \\
+RF (None/bal) & $n \in \{150,300\}$, $d \in \{\text{None},15,25\}$ & $(300,15)$ / $(300,25)$ \\
+MLP & $h \in \{(64,32),(128,64)\}$, $\alpha \in \{10^{-4},10^{-3},10^{-2}\}$ & $h=(64,32), \alpha=0.01$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:a3_results} reports test-set Accuracy, macro-F1, and weighted-F1 across all seven configurations. On the winning MLP, per-class F1 spans 1.0000 (\emph{BOMBAY}, 100\% precision/recall), 0.9574 (\emph{SEKER}), 0.9496 (\emph{HOROZ}), 0.9374 (\emph{CALI}), 0.9309 (\emph{BARBUNYA}), 0.9137 (\emph{DERMASON}), and 0.8714 (\emph{SIRA}). Fig.~\ref{fig:a3_res} shows the $7\times 7$ confusion matrix and PCA macro-F1 curve ($k \in \{2,4,8,16\}$).
+
+\begin{table}[h!]
+\centering
+\caption{Held-out test results ($n=2,032$) and PCA sweep. Best in bold.}
+\label{tab:a3_results}
+\scriptsize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro-F1} & \textbf{Weighted-F1} \\
+\midrule
+MLP ($(64,32)$, $\alpha=0.01$) & \textbf{0.9247} & \textbf{0.9372} & \textbf{0.9248} \\
+LogReg (\texttt{cw=None}) & 0.9227 & 0.9358 & 0.9229 \\
+SVM-RBF (\texttt{cw=None}) & 0.9208 & 0.9341 & 0.9208 \\
+SVM-RBF (\texttt{cw=balanced}) & 0.9208 & 0.9339 & 0.9208 \\
+LogReg (\texttt{cw=balanced}) & 0.9173 & 0.9327 & 0.9175 \\
+RandomForest (\texttt{cw=None}) & 0.9178 & 0.9313 & 0.9178 \\
+RandomForest (\texttt{cw=balanced}) & 0.9163 & 0.9299 & 0.9163 \\
+\midrule
+MLP + PCA ($k=2/4/8/16$) & \multicolumn{3}{c}{Macro-F1: .8625 / .8949 / \textbf{.9375} / .9350} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/a3_results.png}
+\caption{MLP $7\times 7$ confusion matrix and test macro-F1 across PCA components $k \in \{2, 4, 8, 16\}$.}
+\label{fig:a3_res}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Confused varieties:} Of 153 total MLP test errors, 78 (51.0\%) occur between \emph{DERMASON} and \emph{SIRA} (43 \emph{DERMASON}$\to$\emph{SIRA}, 35 \emph{SIRA}$\to$\emph{DERMASON}), followed by \emph{HOROZ}$\to$\emph{CALI} (10) and \emph{CALI}$\leftrightarrow$\emph{BARBUNYA} (15 combined). As shown in the 2-D PCA scatter (Fig.~\ref{fig:a3_eda}) and feature statistics, \emph{SIRA} ($\text{Area } 44,729 \pm 4,547$, $\text{Eccentricity } 0.767 \pm 0.033$) and \emph{DERMASON} ($\text{Area } 32,119 \pm 4,676$, $\text{Eccentricity } 0.737 \pm 0.040$) form adjacent, overlapping tails in size and aspect ratio, whereas huge \emph{BOMBAY} grains separate cleanly (100\% F1).
+
+\textbf{Effect of class weighting:} Setting \texttt{class\_weight='balanced'} slightly \emph{reduced} both macro-F1 and accuracy across all three weighted models: LogReg dropped from 0.9358 to 0.9327 macro-F1 (accuracy $0.9227 \to 0.9173$), SVM-RBF moved $0.9341 \to 0.9339$, and Random Forest dropped $0.9313 \to 0.9299$ ($0.9178 \to 0.9163$ accuracy). Because the smallest class (\emph{BOMBAY}) is already linearly separable (1.000 F1), up-weighting medium-sized overlapping classes primarily shifts decision boundaries into dense majority regions (\emph{DERMASON}/\emph{SIRA}), increasing boundary false positives without helping \emph{BOMBAY}.
+
+\textbf{PCA dimensionality:} Two PCA components retain 92.03\% of the best macro-F1 (0.8625), four components retain 95.48\% (0.8949, 95.07\% variance), and \textbf{8 PCA components} capture 99.93\% of feature variance and reach 0.9375 macro-F1 (\textbf{100.04\%} of the 16-feature MLP baseline, comfortably exceeding the 98\% threshold of 0.9185). Limitations include reliance on 2-D silhouette geometry without seed coat colour or texture.
+
+\section{Conclusion}
+A compact $(64,32)$ MLP achieves 0.9372 macro-F1 across seven dry bean varieties, with errors concentrated along the overlapping \emph{DERMASON}--\emph{SIRA} boundary. Balanced class weights did not improve macro-F1 because the rarest variety is already fully separable, while PCA confirms that 8 orthogonal components suffice to retain $>98\%$ of peak performance. Future work could incorporate RGB colour histograms to resolve \emph{SIRA} vs.\ \emph{DERMASON}.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI Assistant (Google DeepMind) for structuring the validation-tuning loops, PCA dimensionality sweep, and matplotlib visualisations. All dataset cleaning, splits, class-weight comparisons, and confusion-matrix analyses were executed locally in Python and verified directly from notebook outputs. I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{koklu2020} M.~Koklu and I.~A.~Ozkan, ``Multiclass classification of dry beans using computer vision and machine learning techniques,'' \emph{Comput. Electron. Agric.}, vol.~174, 105507, 2020. \url{https://archive.ics.uci.edu/dataset/602/dry+bean+dataset}
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
