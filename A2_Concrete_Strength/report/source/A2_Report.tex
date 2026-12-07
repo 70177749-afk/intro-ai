@@ -1,0 +1,145 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,margin=13mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{titlesec}
+\setlength{\columnsep}{5.5mm}
+\setlength{\parskip}{1.5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\par\vspace{2pt}
+{\large\bfseries Task A2: Predicting Concrete Compressive Strength}\par\vspace{3pt}
+{\small Shahid Rasool \quad|\quad Roll No.\ 70177749 \quad|\quad Section [Section]}\par\vspace{1.5pt}
+{\small Repository: \texttt{https://github.com/[username]/AI101-ML-Assignment-70177749} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{3pt}
+}]
+
+\section{Introduction}
+Laboratory compression testing of concrete cylinders requires waiting up to 28 days, delaying mix-design adjustments and structural quality control on construction sites. Accurate non-linear regression models allow engineers to predict compressive strength immediately from batch ingredients and curing age. We evaluated Linear Regression, Polynomial Ridge, Gradient Boosting, and MLPRegressor on the UCI Concrete dataset with and without engineered \texttt{Water/Cement} and $\log(\text{Age})$ features; Gradient Boosting achieved a test RMSE of 4.1291~MPa ($R^2 = 0.9428$), 63.1\% lower than the raw linear baseline (RMSE 11.1922~MPa), while engineered features reduced Linear Regression RMSE by 33.5\%.
+
+\section{Problem Statement}
+Given $\mathbf{x} \in \mathbb{R}^{8}$ (or $\mathbb{R}^{10}$ with engineered features) encoding seven mix-design component masses ($\text{kg/m}^3$) and curing age in days, learn $f: \mathbf{x} \mapsto y \in \mathbb{R}_{>0}$, where $y$ is concrete compressive strength in MPa. This is a supervised regression problem evaluated using \textbf{RMSE}, \textbf{MAE}, and \textbf{$R^2$}. The main modelling constraint is strong non-linearity: strength grows logarithmically with curing age before plateauing, and depends inversely on the water-to-cement ratio rather than linear additive weights.
+
+\section{Dataset Used}
+We used the \textbf{Concrete Compressive Strength} dataset (UCI Machine Learning Repository ID~165, CC BY 4.0) compiled by Yeh~\cite{yeh1998}. It contains 1,030 specimens with 8 numeric inputs (\emph{Cement, Blast Furnace Slag, Fly Ash, Water, Superplasticizer, Coarse Aggregate, Fine Aggregate, Age}) and target \emph{Strength\_MPa} (2.332--82.599~MPa). Inspection showed zero missing values and 25 exact duplicate rows; removing those 25 duplicates before splitting yielded 1,005 unique specimens. We additionally constructed two deterministic physical features: $\text{Water\_Cement\_Ratio} = \text{Water}/\text{Cement}$ and $\text{Log\_Age} = \ln(\text{Age})$.
+
+\section{Dataset Statistics}
+Table~\ref{tab:a2_stats} summarises the cleaned dataset, and Fig.~\ref{fig:a2_eda} illustrates the severe right-skew of \emph{Age} ($\text{skew}=3.254$, range 1--365~days), target distribution ($35.250 \pm 16.285$~MPa), logarithmic strength-age curve, and negative correlation with water/cement ratio ($r=-0.4894$ vs.\ $r=+0.5628$ for $\log(\text{Age})$).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task A2 (cleaned).}
+\label{tab:a2_stats}
+\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (after cleaning) & 1,005 (25 duplicates removed) \\
+Features (raw / engineered) & 8 / 10 numeric \\
+Target range (MPa) & 2.332 -- 82.599 \\
+Target mean $\pm$ sd (MPa) & 35.250 $\pm$ 16.285 \\
+Missing values (\%) & 0.0\% \\
+Train / test split (80/20) & 804 / 201 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/a2_eda.png}
+\caption{EDA distributions: right-skewed curing age, compressive strength histogram, strength vs.\ age, and strength vs.\ water/cement ratio.}
+\label{fig:a2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We compared four supervised regressors: \textbf{Linear Regression} (baseline), \textbf{Polynomial + Ridge} (capturing curved multi-ingredient interactions), \textbf{Gradient Boosting Regressor} (non-parametric tree ensemble), and \textbf{MLPRegressor} (two-hidden-layer neural network with early stopping). \texttt{StandardScaler} and \texttt{PolynomialFeatures} were placed inside \texttt{Pipeline} objects~\cite{pedregosa2011}.
+
+\subsection{Data Split Approach}
+After de-duplication, we used an 80/20 train/test split (\texttt{random\_state=42}), producing 804 training and 201 test samples. Hyperparameter selection used 5-fold \texttt{KFold} CV (\texttt{shuffle=True}, \texttt{random\_state=42}) strictly on the training set to prevent leakage. Every model was tuned and evaluated identically on both the Raw (8) and Engineered (10) feature sets.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:a2_params} lists the 5-fold CV search spaces and selected hyperparameters on the Raw (8) and Engineered (10) feature sets.
+
+\begin{table}[h!]
+\centering
+\caption{Hyperparameter search spaces and selected values.}
+\label{tab:a2_params}
+\scriptsize
+\begin{tabular}{@{}p{2.0cm}p{2.9cm}p{2.5cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected (Raw / Eng.)} \\
+\midrule
+Linear Reg. & Unregularised OLS & Default \\
+Poly + Ridge & $d \in \{2,3\}$, $\alpha \in \{0.1,1,10,50,100\}$ & $d=3, \alpha=10$ (both) \\
+Grad.\ Boost & $n \in \{100,200,300\}$, $d \in \{3,4,5\}$, $\eta \in \{0.05,0.1\}$ & $n=300, d=4, \eta=0.1$ (both) \\
+MLPRegressor & $h \in \{(64,32),(128,64)\}$, $\alpha \in \{10^{-3},10^{-2},10^{-1}\}$, $\eta \in \{0.005,0.01\}$ & $(128,64), \alpha=0.01, \eta=0.01$ (Raw: $\eta=0.01$, Eng: $\alpha=0.01$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:a2_results} compares 5-fold CV RMSE and held-out test MAE, RMSE, and $R^2$ across all eight runs. Fig.~\ref{fig:a2_res} contrasts predicted vs.\ actual values for Raw Linear Regression against the winning Raw Gradient Boosting model alongside its residual plot.
+
+\begin{table}[h!]
+\centering
+\caption{CV RMSE and test-set results ($n=201$) with Raw (8) vs.\ Engineered (10) features. Best in bold.}
+\label{tab:a2_results}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model (Features)} & \textbf{CV RMSE} & \textbf{MAE} & \textbf{RMSE} & \textbf{$R^2$} \\
+\midrule
+Linear Reg.\ (Raw) & 10.203$\pm$0.154 & 8.8960 & 11.1922 & 0.5801 \\
+Linear Reg.\ (Eng.) & 6.852$\pm$0.178 & 5.7694 & 7.4483 & 0.8140 \\
+Poly + Ridge (Raw) & 6.415$\pm$0.396 & 4.9769 & 6.9481 & 0.8382 \\
+Poly + Ridge (Eng.) & 5.450$\pm$0.498 & 3.8264 & 5.4928 & 0.8989 \\
+MLPRegressor (Raw) & 5.555$\pm$0.267 & 4.5200 & 6.2603 & 0.8686 \\
+MLPRegressor (Eng.) & 5.177$\pm$0.463 & 3.3938 & 4.8911 & 0.9198 \\
+Grad.\ Boost (Raw) & 4.652$\pm$0.535 & \textbf{2.6854} & \textbf{4.1291} & \textbf{0.9428} \\
+Grad.\ Boost (Eng.) & \textbf{4.421$\pm$0.350} & 2.6869 & 4.1854 & 0.9413 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/a2_results.png}
+\caption{Predicted vs.\ actual concrete strength (Linear baseline vs.\ Gradient Boosting) and test residual distribution.}
+\label{fig:a2_res}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Why linear regression fails:} Linear Regression violates the \emph{linearity} (and additivity) assumption: concrete hydration follows a concave logarithmic trajectory in \emph{Age} ($r=0.3374$ raw vs.\ $0.5628$ for $\log(\text{Age})$) and depends on the non-linear ratio of water to cementitious binder, causing systematic under-prediction at high strengths and wide residual dispersion ($R^2 = 0.5801$).
+
+\textbf{Who benefits from engineered features:} Adding \texttt{Water/Cement} and $\log(\text{Age})$ substantially improved all parametric models—Linear Regression RMSE dropped by 33.5\% ($11.1922 \to 7.4483$~MPa), Poly+Ridge by 20.9\% ($6.9481 \to 5.4928$), and MLP by 21.9\% ($6.2603 \to 4.8911$)—because explicit domain transforms linearise the dominant physical curve. By contrast, Gradient Boosting achieved virtually identical test RMSE with raw (4.1291) and engineered (4.1854) features because decision-tree thresholds are invariant to monotonic transforms of \emph{Age} and already approximate ratio boundaries via joint splits.
+
+\textbf{Error distribution \& engineering insights:} Grouping test errors by age shows mean absolute error of 2.817~MPa (13.3\% of the 21.111~MPa group mean) for very young 1--7~day samples and 3.215~MPa (max 22.555~MPa) for 8--28~day mixes, dropping to 1.316~MPa for $>90$-day mature concrete (2.7\% relative error). The two largest errors (index 371: actual 49.25 vs.\ pred 26.69~MPa; index 357: 81.75 vs.\ 59.25~MPa) involve high-slag or low-water specialised mixes. On the engineered set, Gradient Boosting feature importances place \texttt{Water\_Cement\_Ratio} (0.3363), \texttt{Age} (0.2522), \texttt{Log\_Age} (0.1286), \texttt{Blast\_Furnace\_Slag} (0.0821), and \texttt{Superplasticizer} (0.0572) at the top—confirming Abrams' water-cement law and curing duration as the primary levers for mix engineers. Limitations include modest sample size ($n=1,005$) and absence of aggregate mineralogy or curing temperature variables.
+
+\section{Conclusion}
+Gradient Boosting ($n=300, d=4$) predicts concrete compressive strength within 4.13~MPa RMSE ($R^2=0.9428$), far outperforming linear and polynomial baselines. Domain features (\texttt{Water/Cement} and $\log(\text{Age})$) markedly boost linear, polynomial, and neural models while tree ensembles capture those non-linearities natively. Future work should incorporate binder-sum ratios (cement + slag + fly ash) and quantile gradient boosting for conservative safety bounds.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI Assistant (Google DeepMind) for structuring the scikit-learn ablation pipeline, hyperparameter grid loops, and matplotlib visualisations. All experiments, duplicate removal, cross-validation searches, and error breakdowns were executed locally in Python and verified directly from notebook outputs. All experiments, results, and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{yeh1998} I.-C.~Yeh, ``Modeling of strength of high-performance concrete using artificial neural networks,'' \emph{Cement and Concrete Research}, vol.~28, no.~12, pp.~1797--1808, 1998. \url{https://archive.ics.uci.edu/dataset/165/concrete+compressive+strength}
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
