@@ -1,0 +1,130 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,margin=13mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{titlesec}
+\setlength{\columnsep}{5.5mm}
+\setlength{\parskip}{1.5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\par\vspace{2pt}
+{\large\bfseries Task B3: Predicting Star Ratings of E-Commerce Clothing Reviews}\par\vspace{3pt}
+{\small Shahid Rasool \quad|\quad Roll No.\ 70177749 \quad|\quad Section [Section]}\par\vspace{1.5pt}
+{\small Repository: \texttt{https://github.com/[username]/AI101-ML-Assignment-70177749} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{3pt}
+}]
+
+\section{Introduction}
+Automatically inferring customer star ratings from written product feedback helps apparel retailers monitor product defects and prioritise customer support. Because 55.4\% of e-commerce reviews carry a 5-star rating while 1-star complaints comprise just 3.6\%, unweighted accuracy favours majority predictions and hides minority dissatisfaction. On the de-duplicated Women's E-Commerce Clothing Reviews dataset (strictly excluding the leaky \texttt{Recommended IND} column), balanced Multinomial Logistic Regression ($C=1.0$) reached 0.4924 macro-F1 (0.4349 ordinal MAE) across five stars, while re-framing to three sentiment classes boosted accuracy to 81.89\% and macro-F1 to 0.6564.
+
+\section{Problem Statement}
+Given $\mathbf{x}$ comprising merged review text (\texttt{Title} + \texttt{Review Text}) and structured garment/reviewer attributes (\texttt{Age}, $\ln(1+\text{Positive Feedback Count})$, \texttt{review\_length}, \texttt{Division}, \texttt{Department}, \texttt{Class}), learn $f: \mathbf{x} \mapsto y \in \{1, 2, 3, 4, 5\}$. This is supervised 5-class ordinal classification evaluated primarily by \textbf{macro-F1}, plus accuracy, weighted-F1, per-class recall, and ordinal MAE ($\frac{1}{n}\sum|\hat{y}_i - y_i|$). \textbf{Leakage rule:} \texttt{Recommended IND} is strictly excluded because customers select it concurrently with their star rating, so it would not exist at inference time.
+
+\section{Dataset Used}
+We used the \textbf{Women's E-Commerce Clothing Reviews} dataset (Kaggle: \texttt{nicapotato/womens-ecommerce-clothing-reviews}, CC0)~\cite{brooks2018}, containing 23,486 raw records across 10 columns. Dropping \texttt{Unnamed: 0}, \texttt{Clothing ID}, and \texttt{Recommended IND}, removing 845 rows with empty \texttt{Review Text}, merging \texttt{Title} + \texttt{Review Text}, and removing 5 duplicate pairs yielded \textbf{22,636} unique reviews.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b3_stats} summarises dataset counts, and Fig.~\ref{fig:b3_eda} shows the heavy 5-star skew (mean $4.183 \pm 1.116$), review word counts peaking in 3--4 star reviews (median 68 and 67 words vs.\ 58 for 5-star), reviewer age distribution (mean $43.281 \pm 12.326$), and department mean ratings (Trend lowest at 3.839 vs.\ Bottoms 4.279).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task B3 (cleaned).}
+\label{tab:b3_stats}
+\scriptsize
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (after cleaning) & 22,636 (845 empty, 5 dup.\ removed) \\
+Features (num / cat / text) & 3 / 3 (OHE) / 1 merged \\
+Rating counts (1 / 2 / 3 / 4 / 5) & 821 / 1,549 / 2,823 / 4,908 / 12,535 \\
+Review length / TF-IDF vocab & $63.11 \pm 29.09$ words / 15,000 n-grams \\
+Missing \texttt{Review Text} (raw) & 3.60\% (845 rows, dropped) \\
+Train / val / test (70/15/15) & 15,845 / 3,395 / 3,396 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b3_eda.png}
+\caption{Rating skew, word length per rating, reviewer age distribution, and mean rating by department.}
+\label{fig:b3_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We evaluated three classifier families inside \texttt{ColumnTransformer} pipelines~\cite{pedregosa2011}—\textbf{Multinomial Logistic Regression}, \textbf{Linear SVM} (\texttt{LinearSVC}), and \textbf{LightGBM}—comparing \texttt{class\_weight=None} against \texttt{class\_weight='balanced'}.
+
+\subsection{Data Split Approach}
+We used a stratified 70/15/15 split (\texttt{SEED=42}): 15,845 train, 3,395 validation, and 3,396 test reviews. Median imputation, \texttt{StandardScaler}, \texttt{OneHotEncoder}, and 15k uni-/bi-gram \texttt{TfidfVectorizer} (\texttt{min\_df=3}) were fitted on the training split only. Hyperparameters were tuned on validation macro-F1, followed by a structured-only vs.\ text-only vs.\ combined ablation and a 3-class re-framing (\{1,2\}$\to$Negative, \{3\}$\to$Neutral, \{4,5\}$\to$Positive).
+
+\subsection{Parameter Settings}
+Grid searches yielded: LogReg $C \in \{0.5,1,2,5\}$ ($C=5.0$ unweighted, $C=1.0$ balanced); LinearSVC $C \in \{0.1,0.5,1,2\}$ ($C=2.0$ unweighted, $C=0.1$ balanced); LightGBM $(\eta, L) \in \{(0.1,31),(0.12,47)\}$ with 120 trees ($(0.12,47)$ unweighted, $(0.1,31)$ balanced).
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b3_results} summarises all 5-class models, the modality ablation on balanced Logistic Regression, and the 3-class comparison. On balanced LogReg, per-class recall is 0.4878 (1-star), 0.3405 (2-star), 0.4387 (3-star), 0.4783 (4-star), and 0.7905 (5-star). Fig.~\ref{fig:b3_res} shows the 5$\times$5 and 3$\times$3 confusion matrices.
+
+\begin{table}[h!]
+\centering
+\caption{Test results ($n=3,396$), ablation, and 3-class re-framing. Best 5-class in bold.}
+\label{tab:b3_results}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model / Experiment} & \textbf{Acc.} & \textbf{Mac-F1} & \textbf{Wgt-F1} & \textbf{MAE} \\
+\midrule
+LogReg (\texttt{cw=None}) & .6525 & .4491 & .6347 & .4255 \\
+LinearSVC (\texttt{cw=None}) & .6357 & .4339 & .6204 & .4585 \\
+LightGBM (\texttt{cw=None}) & .6549 & .4229 & .6270 & .4482 \\
+LogReg (\texttt{cw=balanced}) & .6372 & \textbf{.4924} & .6470 & .4349 \\
+LinearSVC (\texttt{cw=balanced}) & \textbf{.6564} & .4804 & .6456 & \textbf{.4255} \\
+LightGBM (\texttt{cw=balanced}) & .6434 & .4910 & \textbf{.6479} & .4343 \\
+\midrule
+LogReg (bal): Structured-only & .2833 & .2024 & .3238 & 1.4602 \\
+LogReg (bal): Text-only & .6384 & .4933 & .6484 & .4358 \\
+LogReg (bal): 3-Class & .8189 & .6564 & .8323 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b3_results.png}
+\caption{5$\times$5 star-rating and 3-class sentiment confusion matrices for balanced Logistic Regression.}
+\label{fig:b3_res}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Adjacent confusions \& label ambiguity:} Exactly \textbf{83.36\%} of all balanced LogReg errors lie within $\pm 1$ star. The largest off-diagonal counts are true 5-star predicted as 4-star (341) and true 4-star predicted as 5-star (202), followed by 4-star$\to$3-star (140) and 3-star$\to$2-star (90). This reflects genuine label ambiguity rather than pure model failure: two shoppers using nearly identical positive phrasing frequently assign 4 vs.\ 5 stars based on personal grading strictness. Balanced weighting improved macro-F1 across all three families (e.g.\ $+0.0433$ on LogReg, doubling 1-star recall from 0.2439 to 0.4878) at a small accuracy cost ($0.6525 \to 0.6372$).
+
+\textbf{Structured vs.\ text ablation:} Structured-only achieves just 0.2024 macro-F1 (1.4602 MAE), whereas Text-only reaches 0.4933 macro-F1—practically identical to Combined (0.4924 macro-F1, 0.4349 MAE). Reviewer age, product category, and feedback counts add virtually no signal beyond review text.
+
+\textbf{3-class framing \& error examples:} Collapsing ratings into Negative (1--2), Neutral (3), and Positive (4--5) yields 81.89\% accuracy and 0.6564 macro-F1 (0.9262 Positive F1, 0.5726 Negative F1), which is far more actionable for e-commerce triage than noisy 4-vs-5 distinction. Three misclassified test reviews illustrate residual errors: (1) \emph{``Test like fit''} (True=1, Pred=3): describes an unflattering tent-like cut in calm terms lacking strong negative keywords; (2) \emph{``Another lovely retailer dress''} (True=5, Pred=4): praises \emph{``Gorgeous... beautiful dress''} while adding \emph{``unfortunately this shade of yellow just wasn't right''}, causing hedging to lower prediction; (3) \emph{``Not as advertised''} (True=3, Pred=2): mixes \emph{``very nice quality''} with \emph{``never would have purchased''} over a missing zipper.
+
+\section{Conclusion}
+Balanced Multinomial Logistic Regression achieves 0.4924 macro-F1 on 5-star review prediction by doubling minority complaint recall, with text alone accounting for nearly all predictive accuracy. Adjacent 4-vs-5 errors dominate due to subjective customer grading, making the 3-class sentiment framing (81.89\% accuracy, 0.6564 macro-F1) substantially more practical for retail quality monitoring.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI Assistant (Google DeepMind) for building the \texttt{ColumnTransformer} pipelines, class-weighting loops, and confusion-matrix visualisations. All leakage exclusions, ablations, 3-class experiments, and error reviews were executed locally in Python and verified from notebook outputs. I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{brooks2018} N.~Brooks, ``Women's E-Commerce Clothing Reviews,'' Kaggle, 2018. \url{https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews}
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
