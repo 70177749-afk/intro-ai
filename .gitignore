@@ -1,0 +1,38 @@
+# Datasets and large model checkpoints (> 50 MB)
+data/
+**/data/*.csv
+**/data/*.xlsx
+**/data/*.zip
+**/data/*.jpg
+**/data/*.jpeg
+**/data/*.png
+**/data/Images/
+**/data/captions.txt
+*.pt
+*.pth
+*.h5
+*.hdf5
+*.pkl
+*.joblib
+*.bin
+*.safetensors
+
+# Python / Jupyter / Virtual environments
+venv/
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+
+# OS files
+.DS_Store
+Thumbs.db
