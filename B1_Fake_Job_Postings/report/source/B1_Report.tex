@@ -1,0 +1,143 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,margin=13mm,top=13mm,bottom=14mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{titlesec}
+\setlength{\columnsep}{5.5mm}
+\setlength{\parskip}{1.5pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\begin{document}
+
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\par\vspace{2pt}
+{\large\bfseries Task B1: Detecting Fraudulent Job Postings}\par\vspace{3pt}
+{\small Shahid Rasool \quad|\quad Roll No.\ 70177749 \quad|\quad Section [Section]}\par\vspace{1.5pt}
+{\small Repository: \texttt{https://github.com/[username]/AI101-ML-Assignment-70177749} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{3pt}
+}]
+
+\section{Introduction}
+Fraudulent online job advertisements expose applicants to identity theft and advance-fee scams while eroding platform trust. Because fewer than 5\% of postings are fraudulent, standard accuracy fails to distinguish meaningful detectors from trivial majority baselines. Using a leakage-free \texttt{ColumnTransformer} pipeline on the de-duplicated EMSCAD dataset, we combined structured attributes (binary flags, missingness indicators, text lengths, top categories) with 20k uni-/bi-gram TF-IDF features; a tuned Linear SVM achieved 0.8689 fraud-class F1 and 0.9360 PR-AUC on the test set (LightGBM reached 0.9418 PR-AUC), outperforming text-only (0.8455 F1) and structured-only (0.5174 F1) ablations.
+
+\section{Problem Statement}
+Given $\mathbf{x}$ combining structured job attributes (categorical employment fields and binary flags) with five free-text columns (\emph{title, company profile, description, requirements, benefits}), learn $f: \mathbf{x} \mapsto y \in \{0, 1\}$, where $y = 1$ denotes \textbf{fraudulent}. This is supervised imbalanced binary classification evaluated primarily by fraud-class \textbf{F1} and \textbf{PR-AUC}, plus precision, recall, and ROC-AUC. Key constraints are severe class imbalance (4.86\% fraud) and informative missingness.
+
+\section{Dataset Used}
+We used the \textbf{EMSCAD Real or Fake Job Postings} dataset (Kaggle: \texttt{shivamb/real-or-fake-fake-jobposting-prediction}, CC0)~\cite{vidros2017}, containing 17,880 raw rows across 18 columns. After dropping \texttt{job\_id} and removing 281 exact duplicate records prior to splitting, 17,599 unique postings remained (856 fraudulent, 4.86\%). Text fields were HTML-stripped and concatenated; missingness indicators (\texttt{missing\_company\_profile}, \texttt{missing\_salary\_range}, etc.) and character/word-count features were extracted explicitly.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b1_stats} lists dataset statistics and vocabulary size, and Fig.~\ref{fig:b1_eda} illustrates missingness rates (up to 83.94\% in \texttt{salary\_range} and 18.65\% in \texttt{company\_profile}), fraud rates by company logo (15.84\% without logo vs.\ 2.02\% with logo) and employment type (9.46\% part-time vs.\ 4.26\% full-time), and shorter word counts in fraudulent ads (mean 283.3 vs.\ 379.2 words).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task B1 (de-duplicated).}
+\label{tab:b1_stats}
+\scriptsize
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (after cleaning) & 17,599 (281 duplicates removed) \\
+Features (num / cat / text) & 18 / 6 (top-15 OHE) / 1 merged \\
+Target classes & Fraud (856, 4.86\%) / Real (16,743) \\
+Avg.\ text length / TF-IDF vocab & 374.6 words (train) / 20,000 n-grams \\
+Highest missingness & \texttt{salary\_range} (83.94\%), \texttt{dept} (64.37\%) \\
+Train / val / test (70/15/15) & 12,319 / 2,640 / 2,640 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b1_eda.png}
+\caption{Missingness rates, fraud prevalence by company logo, and word-count distribution by class.}
+\label{fig:b1_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We compared three balanced classifiers inside \texttt{ColumnTransformer} pipelines~\cite{pedregosa2011}: \textbf{Logistic Regression} (interpretable log-odds baseline), \textbf{Linear SVM} (\texttt{LinearSVC}, suited to sparse 20k TF-IDF vectors), and \textbf{LightGBM} (tree ensemble capturing non-linear metadata-text interactions), all trained with \texttt{class\_weight='balanced'}.
+
+\subsection{Data Split Approach}
+We applied a stratified 70/15/15 split (\texttt{SEED=42}): 12,319 train (599 fraud), 2,640 validation (129 fraud), and 2,640 test (128 fraud). Imputers, scalers, top-15 \texttt{OneHotEncoder}, and 20k uni-/bi-gram \texttt{TfidfVectorizer} were fitted strictly on the training split. Hyperparameters and validation-optimal F1 decision thresholds were selected on the validation set; the test set was evaluated once.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:b1_params} summarises the tuned parameters and validation thresholds.
+
+\begin{table}[h!]
+\centering
+\caption{Hyperparameter search and validation-selected thresholds.}
+\label{tab:b1_params}
+\scriptsize
+\begin{tabular}{@{}p{2.0cm}p{2.9cm}p{2.3cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected (Val thr)} \\
+\midrule
+Log.\ Regression & $C \in \{0.5, 1.0, 2.0, 5.0\}$ & $C=5.0$ (thr$=0.728$) \\
+Linear SVM & $C \in \{0.1, 0.5, 1.0, 2.0\}$ & $C=2.0$ (thr$=0.014$) \\
+LightGBM & $(\eta, L) \in \{(0.05,31),(0.1,31),(0.05,63)\}$ & $\eta=0.1, L=31$ (thr$=0.107$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b1_results} reports test-set results for all three models plus the mandatory ablation study on Linear SVM. Fig.~\ref{fig:b1_res} displays precision--recall curves and the Linear SVM confusion matrix ($\text{TP}=106, \text{FP}=10, \text{FN}=22, \text{TN}=2,502$).
+
+\begin{table}[h!]
+\centering
+\caption{Test-set results ($n=2,640$, 128 fraud) and Linear SVM ablation. Best in bold.}
+\label{tab:b1_results}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Model / Ablation} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{PR-AUC} & \textbf{ROC} \\
+\midrule
+Log.\ Reg.\ (Comb.) & .9875 & .9130 & .8203 & .8642 & .9298 & .9926 \\
+Linear SVM (Comb.) & \textbf{.9879} & \textbf{.9138} & .8281 & \textbf{.8689} & .9360 & .9928 \\
+LightGBM (Comb.) & .9860 & .8421 & \textbf{.8750} & .8582 & \textbf{.9418} & \textbf{.9946} \\
+\midrule
+SVM: Structured-only & -- & .4339 & .6406 & .5174 & .5107 & .9308 \\
+SVM: Text-only & -- & .8814 & .8125 & .8455 & .9059 & .9848 \\
+SVM: Combined & -- & .9138 & .8281 & \textbf{.8689} & \textbf{.9360} & \textbf{.9928} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b1_results.png}
+\caption{Test-set Precision--Recall curves across models and Linear SVM confusion matrix.}
+\label{fig:b1_res}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Why accuracy misleads:} An always-real dummy classifier achieves \textbf{95.15\%} test accuracy while catching 0\% of fraudulent postings. PR-AUC and fraud-class F1 directly measure the precision--recall trade-off on the 4.86\% minority class.
+
+\textbf{Modality ablation:} Combining text and structured metadata beats either modality alone on every metric: Combined Linear SVM reaches 0.8689 F1 and 0.9360 PR-AUC, improving by \textbf{+0.0234 F1} (+0.0301 PR-AUC) over Text-only (0.8455 F1, 0.9059 PR-AUC) and by \textbf{+0.3515 F1} (+0.4253 PR-AUC) over Structured-only (0.5174 F1, 0.5107 PR-AUC).
+
+\textbf{Key fraud signals \& false positives:} Inspecting Logistic Regression weights reveals fraud-indicative n-grams \texttt{link} ($+5.11$), \texttt{aptitude staffing} ($+3.76$), \texttt{earn} ($+3.73$), \texttt{000} ($+3.43$), \texttt{sales executive} ($+3.38$), and \texttt{text\_char\_len} ($+3.55$), whereas \texttt{industry\_Internet} ($-3.21$), \texttt{text\_word\_count} ($-3.01$), \texttt{country\_GR} ($-3.00$), and \texttt{client} ($-2.58$) signal real listings. Among the 10 Linear SVM test false positives, top-scoring examples (\emph{``Tankage''}, score 0.627; \emph{``Surveyors / Order Takers''}, 0.557; \emph{``Human Resources''}, 0.203; \emph{``Staff Accountant''}, 0.185) all share \texttt{has\_company\_logo=0} and \texttt{missing\_company\_profile=1}, showing that sparse legitimate postings lacking employer branding trigger false alarms. Limitations include static bag-of-words n-grams and potential temporal drift since EMSCAD collection.
+
+\section{Conclusion}
+Combining structured missingness and logo indicators with 20k TF-IDF n-grams yields strong fraud detection (0.8689 F1 with Linear SVM, 0.9418 PR-AUC with LightGBM), surpassing structured-only and text-only ablations. Future work should incorporate pretrained transformer embeddings and recruiter-account graph features to reduce false positives on sparse legitimate job posts.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI Assistant (Google DeepMind) for building the \texttt{ColumnTransformer} ablation pipeline, precision--recall thresholding helper, and visualisations. All de-duplication, model training, threshold tuning, and error inspections were executed locally in Python and verified from notebook outputs. I take full responsibility for all work.
+
+\begin{thebibliography}{9}
+\bibitem{vidros2017} S.~Vidros, C.~Kolias, G.~Kambourakis, and L.~Akoglu, ``Automatic detection of online recruitment frauds: Characteristics, methods, and a public dataset,'' \emph{Future Internet}, vol.~9, no.~1, p.~6, 2017. \url{https://www.kaggle.com/datasets/shivamb/real-or-fake-fake-jobposting-prediction}
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
