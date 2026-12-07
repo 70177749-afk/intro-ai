@@ -1,0 +1,18 @@
+# Dataset: Flickr8k Image Captioning (Task C3)
+
+- **Source:** Kaggle (`adityajn105/flickr8k`)
+- **URL:** https://www.kaggle.com/datasets/adityajn105/flickr8k
+- **Size:** 8,091 images × 5 captions each (40,455 captions). Split by image into 6,000 train / 1,000 validation / 1,091 test images.
+
+## How to Download
+
+Via Kaggle CLI (requires `~/.kaggle/kaggle.json`):
+```bash
+kaggle datasets download -d adityajn105/flickr8k --unzip -p data/
+```
+
+Or via `kagglehub` in Python:
+```python
+import kagglehub
+path = kagglehub.dataset_download("adityajn105/flickr8k")
+```
